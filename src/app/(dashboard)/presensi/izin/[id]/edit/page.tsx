@@ -1,0 +1,7 @@
+import Link from 'next/link'
+import {notFound,redirect} from 'next/navigation'
+import {prisma} from '@/lib/prisma'
+import {requireRole} from '@/lib/authorization'
+import {LeaveForm} from '../../_components/LeaveForm'
+const roles=['admin_sekolah','tata_usaha','kepala_sekolah','guru','wali_kelas','siswa','orang_tua'] as const
+export default async function EditLeavePage({params}:{params:Promise<{id:string}>}){const actor=await requireRole([...roles]);const {id:raw}=await params;const id=Number(raw);if(!Number.isInteger(id)||id<1)notFound();const school=actor.kodeSekolah!;const item=await prisma.pengajuanIzin.findFirst({where:{id,kodeSekolah:school},include:{siswa:true}});if(!item)notFound();if(item.status!=='menunggu')redirect('/presensi/izin?error=processed');if(actor.role==='siswa'&&item.siswa.userId!==Number(actor.id))redirect('/dashboard');if(actor.role==='orang_tua'){const parent=await prisma.orangTua.findFirst({where:{userId:Number(actor.id),kodeSekolah:school},select:{id:true}});const relation=parent?await prisma.relasiOrangTuaSiswa.findFirst({where:{orangTuaId:parent.id,siswaId:item.siswaId,kodeSekolah:school},select:{id:true}}):null;if(!relation)redirect('/dashboard')}return <section className="space-y-5"><div><Link href="/presensi/izin" className="text-sm text-blue-700">← Kembali</Link><h1 className="mt-2 text-2xl font-bold">Edit Pengajuan</h1></div><LeaveForm id={id} selected={item} students={[{id:item.siswa.id,name:item.siswa.nama,nis:item.siswa.nis}]}/></section>}

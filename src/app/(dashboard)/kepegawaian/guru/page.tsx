@@ -1,0 +1,27 @@
+import Link from 'next/link'
+import type { Prisma } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
+import { requireRole } from '@/lib/authorization'
+import { archiveTeacher } from './actions'
+
+export default async function TeachersPage({ searchParams }: { searchParams: Promise<{ search?: string; status?: string; page?: string; success?: string; error?: string }> }) {
+  const user = await requireRole(['admin_sekolah', 'tata_usaha', 'kepala_sekolah'])
+  const params = await searchParams
+  const search = params.search?.trim() ?? ''
+  const active = params.status === 'aktif' ? true : params.status === 'nonaktif' ? false : undefined
+  const where: Prisma.GuruWhereInput = { kodeSekolah: user.kodeSekolah!, deletedAt: null, ...(active === undefined ? {} : { aktif: active }), ...(search ? { OR: [{ nama: { contains: search, mode: 'insensitive' } }, { nip: { contains: search, mode: 'insensitive' } }, { nuptk: { contains: search, mode: 'insensitive' } }] } : {}) }
+  const page = Math.max(1, Number(params.page) || 1)
+  const [teachers, total] = await Promise.all([
+    prisma.guru.findMany({ where, include: { user: { select: { username: true } } }, orderBy: { nama: 'asc' }, skip: (page - 1) * 30, take: 30 }),
+    prisma.guru.count({ where }),
+  ])
+  const pages = Math.max(1, Math.ceil(total / 30))
+  const canDelete = user.role === 'admin_sekolah'
+  const success: Record<string, string> = { created: 'Data guru berhasil ditambahkan.', updated: 'Data guru diperbarui.', archived: 'Data guru diarsipkan.' }
+  return <div className="space-y-6"><header className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm text-gray-500">Kepegawaian / Guru</p><h1 className="mt-1 text-2xl font-bold text-[#1e3a5f]">Data Guru</h1></div><Link href="/kepegawaian/guru/create" className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white">+ Tambah Guru</Link></header>
+    {params.success && success[params.success] && <p role="status" className="rounded-lg bg-green-50 px-4 py-3 text-sm text-green-800">{success[params.success]}</p>}{params.error && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{params.error === 'in-use' ? 'Guru masih memiliki penugasan atau perwalian aktif.' : 'Permintaan tidak dapat diproses.'}</p>}
+    <form className="flex flex-wrap gap-3 rounded-xl bg-white p-4 shadow-sm"><label className="sr-only" htmlFor="search">Cari guru</label><input id="search" name="search" defaultValue={search} placeholder="Cari nama, NIP, atau NUPTK" className="min-w-56 flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm" /><label className="sr-only" htmlFor="status">Status guru</label><select id="status" name="status" defaultValue={params.status ?? ''} className="rounded-lg border border-gray-200 px-3 py-2 text-sm"><option value="">Semua status</option><option value="aktif">Aktif</option><option value="nonaktif">Nonaktif</option></select><button className="rounded-lg bg-[#1e3a5f] px-4 py-2 text-sm font-medium text-white">Cari</button>{(search || params.status) && <Link href="/kepegawaian/guru" className="rounded-lg bg-gray-100 px-4 py-2 text-sm">Reset</Link>}</form>
+    <section className="overflow-x-auto rounded-xl bg-white shadow-sm"><table className="w-full min-w-[850px] text-left text-sm"><thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-500"><tr><th className="px-5 py-3">Nama</th><th className="px-5 py-3">NIP / NUPTK</th><th className="px-5 py-3">L/P</th><th className="px-5 py-3">Kepegawaian</th><th className="px-5 py-3">Akun</th><th className="px-5 py-3">Status</th><th className="px-5 py-3">Aksi</th></tr></thead><tbody className="divide-y divide-gray-100">{teachers.map((teacher) => <tr key={teacher.id}><td className="px-5 py-3 font-semibold">{teacher.nama}</td><td className="px-5 py-3">{teacher.nip ? `NIP: ${teacher.nip}` : ''}{teacher.nip && teacher.nuptk ? <br /> : null}{teacher.nuptk ? `NUPTK: ${teacher.nuptk}` : ''}{!teacher.nip && !teacher.nuptk ? '—' : ''}</td><td className="px-5 py-3">{teacher.jenisKelamin === 'L' ? 'Laki-laki' : 'Perempuan'}</td><td className="px-5 py-3">{teacher.statusKepegawaian ?? '—'}</td><td className="px-5 py-3">{teacher.user?.username ?? 'Belum ada'}</td><td className="px-5 py-3">{teacher.aktif ? 'Aktif' : 'Nonaktif'}</td><td className="px-5 py-3"><div className="flex gap-3"><Link className="text-blue-600 hover:underline" href={`/kepegawaian/guru/${teacher.id}`}>Detail</Link><Link className="text-blue-600 hover:underline" href={`/kepegawaian/guru/${teacher.id}/edit`}>Edit</Link>{canDelete && <form action={archiveTeacher}><input type="hidden" name="id" value={teacher.id} /><button className="text-red-600 hover:underline">Arsipkan</button></form>}</div></td></tr>)}{!teachers.length && <tr><td colSpan={7} className="px-5 py-12 text-center text-gray-500">Belum ada data guru yang cocok.</td></tr>}</tbody></table></section>
+    <nav className="flex items-center justify-between text-sm text-gray-600" aria-label="Halaman daftar guru"><span>{total} guru · Halaman {page} dari {pages}</span><div className="flex gap-2">{page > 1 && <Link className="rounded-lg bg-white px-3 py-2 shadow-sm" href={`/kepegawaian/guru?${new URLSearchParams({ search, status: params.status ?? '', page: String(page - 1) })}`}>Sebelumnya</Link>}{page < pages && <Link className="rounded-lg bg-white px-3 py-2 shadow-sm" href={`/kepegawaian/guru?${new URLSearchParams({ search, status: params.status ?? '', page: String(page + 1) })}`}>Berikutnya</Link>}</div></nav>
+  </div>
+}

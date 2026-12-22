@@ -1,0 +1,522 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ── PLATFORM ─────────────────────────────────────────────────────────
+
+model Sekolah {
+  id              Int       @id @default(autoincrement())
+  kodeSekolah     String    @unique @map("kode_sekolah")
+  nama            String
+  npsn            String?
+  jenjang         String?   // SD, SMP, SMA, SMK, MI, MTs, MA
+  alamat          String?
+  kota            String?
+  provinsi        String?
+  kodePos         String?   @map("kode_pos")
+  telepon         String?
+  email           String?
+  website         String?
+  logo            String?
+  kepalaSekolah   String?   @map("kepala_sekolah")
+  status          String    @default("aktif") // aktif, nonaktif
+  aktifSejak      DateTime? @map("aktif_sejak")
+  nonaktifSejak   DateTime? @map("nonaktif_sejak")
+  catatan         String?
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  users           User[]
+  tahunAjaran     TahunAjaran[]
+  kelas           Kelas[]
+  mataPelajaran   MataPelajaran[]
+  siswa           Siswa[]
+  guru            Guru[]
+  jenisTagihan    JenisTagihan[]
+  aktivitasLog    AktivitasLog[]
+
+  @@map("sekolah")
+}
+
+// ── AKSES ─────────────────────────────────────────────────────────────
+
+enum TipeUser {
+  platform_admin
+  sekolah
+}
+
+enum Role {
+  platform_admin
+  admin_sekolah
+  kepala_sekolah
+  tata_usaha
+  bendahara
+  guru
+  wali_kelas
+  siswa
+  orang_tua
+}
+
+model User {
+  id            Int       @id @default(autoincrement())
+  kodeSekolah   String?   @map("kode_sekolah")
+  name          String
+  username      String?
+  email         String?
+  password      String
+  tipe          TipeUser  @default(sekolah)
+  role          Role      @default(siswa)
+  aktif         Boolean   @default(true)
+  foto          String?
+  lastLoginAt   DateTime? @map("last_login_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  sekolah       Sekolah?  @relation(fields: [kodeSekolah], references: [kodeSekolah])
+  siswa         Siswa?
+  guru          Guru?
+  orangTua      OrangTua?
+  aktivitasLog  AktivitasLog[]
+
+  @@unique([kodeSekolah, username])
+  @@map("users")
+}
+
+// ── DATA MASTER ───────────────────────────────────────────────────────
+
+model TahunAjaran {
+  id              Int       @id @default(autoincrement())
+  kodeSekolah     String    @map("kode_sekolah")
+  nama            String    // 2026/2027
+  tanggalMulai    DateTime  @map("tanggal_mulai")
+  tanggalSelesai  DateTime  @map("tanggal_selesai")
+  aktif           Boolean   @default(false)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  sekolah         Sekolah   @relation(fields: [kodeSekolah], references: [kodeSekolah])
+  semester        Semester[]
+  rombel          Rombel[]
+  siswaRombel     SiswaRombel[]
+  waliKelas       WaliKelas[]
+  tagihan         Tagihan[]
+
+  @@unique([kodeSekolah, nama])
+  @@map("tahun_ajaran")
+}
+
+model Semester {
+  id              Int       @id @default(autoincrement())
+  kodeSekolah     String    @map("kode_sekolah")
+  tahunAjaranId   Int       @map("tahun_ajaran_id")
+  nomor           String    // 1 = Ganjil, 2 = Genap
+  tanggalMulai    DateTime  @map("tanggal_mulai")
+  tanggalSelesai  DateTime  @map("tanggal_selesai")
+  aktif           Boolean   @default(false)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  tahunAjaran     TahunAjaran @relation(fields: [tahunAjaranId], references: [id])
+  penugasanGuru   PenugasanGuru[]
+  penilaian       Penilaian[]
+  tagihan         Tagihan[]
+
+  @@unique([kodeSekolah, tahunAjaranId, nomor])
+  @@map("semester")
+}
+
+model Kelas {
+  id          Int     @id @default(autoincrement())
+  kodeSekolah String  @map("kode_sekolah")
+  nama        String  // X, XI, 7, 8
+  tingkat     Int     // 1-12
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  sekolah     Sekolah @relation(fields: [kodeSekolah], references: [kodeSekolah])
+  rombel      Rombel[]
+
+  @@unique([kodeSekolah, nama])
+  @@map("kelas")
+}
+
+model Rombel {
+  id            Int     @id @default(autoincrement())
+  kodeSekolah   String  @map("kode_sekolah")
+  tahunAjaranId Int     @map("tahun_ajaran_id")
+  kelasId       Int     @map("kelas_id")
+  nama          String  // X-A, 7B
+  ruangan       String?
+  kapasitas     Int     @default(32)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  tahunAjaran   TahunAjaran @relation(fields: [tahunAjaranId], references: [id])
+  kelas         Kelas     @relation(fields: [kelasId], references: [id])
+  siswaRombel   SiswaRombel[]
+  penugasanGuru PenugasanGuru[]
+  jadwal        JadwalPelajaran[]
+  waliKelas     WaliKelas?
+
+  @@unique([kodeSekolah, tahunAjaranId, nama])
+  @@map("rombel")
+}
+
+model MataPelajaran {
+  id          Int     @id @default(autoincrement())
+  kodeSekolah String  @map("kode_sekolah")
+  kode        String  // MTK, BIN
+  nama        String
+  kelompok    String?
+  aktif       Boolean @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  sekolah       Sekolah @relation(fields: [kodeSekolah], references: [kodeSekolah])
+  penugasanGuru PenugasanGuru[]
+
+  @@unique([kodeSekolah, kode])
+  @@map("mata_pelajaran")
+}
+
+// ── KESISWAAN ────────────────────────────────────────────────────────
+
+model Siswa {
+  id            Int       @id @default(autoincrement())
+  kodeSekolah   String    @map("kode_sekolah")
+  userId        Int?      @unique @map("user_id")
+  nis           String
+  nisn          String?
+  nama          String
+  jenisKelamin  String    @map("jenis_kelamin") // L, P
+  tempatLahir   String?   @map("tempat_lahir")
+  tanggalLahir  DateTime? @map("tanggal_lahir")
+  agama         String?
+  alamat        String?
+  noHp          String?   @map("no_hp")
+  foto          String?
+  status        String    @default("aktif") // aktif, lulus, keluar, pindah
+  tahunMasuk    String?   @map("tahun_masuk")
+  deletedAt     DateTime? @map("deleted_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  sekolah       Sekolah   @relation(fields: [kodeSekolah], references: [kodeSekolah])
+  user          User?     @relation(fields: [userId], references: [id])
+  siswaRombel   SiswaRombel[]
+  orangTua      RelasiOrangTuaSiswa[]
+  tagihan       Tagihan[]
+  presensi      PresensiSiswa[]
+  penilaian     Penilaian[]
+  pengajuanIzin PengajuanIzin[]
+  pembayaran    Pembayaran[]
+
+  @@unique([kodeSekolah, nis])
+  @@map("siswa")
+}
+
+model OrangTua {
+  id            Int     @id @default(autoincrement())
+  kodeSekolah   String  @map("kode_sekolah")
+  userId        Int?    @unique @map("user_id")
+  nama          String
+  nik           String?
+  jenisKelamin  String? @map("jenis_kelamin")
+  hubungan      String?
+  noHp          String? @map("no_hp")
+  email         String?
+  pekerjaan     String?
+  alamat        String?
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  user          User?   @relation(fields: [userId], references: [id])
+  siswa         RelasiOrangTuaSiswa[]
+
+  @@map("orang_tua")
+}
+
+model RelasiOrangTuaSiswa {
+  id          Int     @id @default(autoincrement())
+  kodeSekolah String  @map("kode_sekolah")
+  orangTuaId  Int     @map("orang_tua_id")
+  siswaId     Int     @map("siswa_id")
+  hubungan    String?
+  waliUtama   Boolean @default(false) @map("wali_utama")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  orangTua    OrangTua @relation(fields: [orangTuaId], references: [id])
+  siswa       Siswa    @relation(fields: [siswaId], references: [id])
+
+  @@unique([orangTuaId, siswaId])
+  @@map("relasi_orang_tua_siswa")
+}
+
+model SiswaRombel {
+  id            Int     @id @default(autoincrement())
+  kodeSekolah   String  @map("kode_sekolah")
+  siswaId       Int     @map("siswa_id")
+  rombelId      Int     @map("rombel_id")
+  tahunAjaranId Int     @map("tahun_ajaran_id")
+  nomorAbsen    String? @map("nomor_absen")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  siswa         Siswa       @relation(fields: [siswaId], references: [id])
+  rombel        Rombel      @relation(fields: [rombelId], references: [id])
+  tahunAjaran   TahunAjaran @relation(fields: [tahunAjaranId], references: [id])
+
+  @@unique([siswaId, tahunAjaranId])
+  @@map("siswa_rombel")
+}
+
+// ── KEPEGAWAIAN ───────────────────────────────────────────────────────
+
+model Guru {
+  id                  Int       @id @default(autoincrement())
+  kodeSekolah         String    @map("kode_sekolah")
+  userId              Int?      @unique @map("user_id")
+  nip                 String?
+  nuptk               String?
+  nama                String
+  jenisKelamin        String?   @map("jenis_kelamin")
+  tempatLahir         String?   @map("tempat_lahir")
+  tanggalLahir        DateTime? @map("tanggal_lahir")
+  agama               String?
+  noHp                String?   @map("no_hp")
+  email               String?
+  alamat              String?
+  foto                String?
+  pendidikanTerakhir  String?   @map("pendidikan_terakhir")
+  statusKepegawaian   String?   @map("status_kepegawaian")
+  aktif               Boolean   @default(true)
+  deletedAt           DateTime? @map("deleted_at")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  sekolah       Sekolah @relation(fields: [kodeSekolah], references: [kodeSekolah])
+  user          User?   @relation(fields: [userId], references: [id])
+  penugasan     PenugasanGuru[]
+  waliKelas     WaliKelas[]
+
+  @@map("guru")
+}
+
+// ── AKADEMIK ──────────────────────────────────────────────────────────
+
+model PenugasanGuru {
+  id              Int   @id @default(autoincrement())
+  kodeSekolah     String @map("kode_sekolah")
+  guruId          Int   @map("guru_id")
+  rombelId        Int   @map("rombel_id")
+  mataPelajaranId Int   @map("mata_pelajaran_id")
+  semesterId      Int   @map("semester_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  guru            Guru          @relation(fields: [guruId], references: [id])
+  rombel          Rombel        @relation(fields: [rombelId], references: [id])
+  mataPelajaran   MataPelajaran @relation(fields: [mataPelajaranId], references: [id])
+  semester        Semester      @relation(fields: [semesterId], references: [id])
+  jadwal          JadwalPelajaran[]
+  penilaian       Penilaian[]
+  presensi        PresensiSiswa[]
+
+  @@unique([guruId, rombelId, mataPelajaranId, semesterId], name: "penugasan_unik")
+  @@map("penugasan_guru")
+}
+
+model WaliKelas {
+  id            Int   @id @default(autoincrement())
+  kodeSekolah   String @map("kode_sekolah")
+  guruId        Int   @map("guru_id")
+  rombelId      Int   @unique @map("rombel_id")
+  tahunAjaranId Int   @map("tahun_ajaran_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  guru          Guru        @relation(fields: [guruId], references: [id])
+  rombel        Rombel      @relation(fields: [rombelId], references: [id])
+  tahunAjaran   TahunAjaran @relation(fields: [tahunAjaranId], references: [id])
+
+  @@map("wali_kelas")
+}
+
+model JadwalPelajaran {
+  id              Int    @id @default(autoincrement())
+  kodeSekolah     String @map("kode_sekolah")
+  semesterId      Int    @map("semester_id")
+  rombelId        Int    @map("rombel_id")
+  penugasanGuruId Int    @map("penugasan_guru_id")
+  hari            Int    // 1=Senin...6=Sabtu
+  jamMulai        String @map("jam_mulai")   // "07:00"
+  jamSelesai      String @map("jam_selesai") // "07:45"
+  ruangan         String?
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  rombel          Rombel        @relation(fields: [rombelId], references: [id])
+  penugasanGuru   PenugasanGuru @relation(fields: [penugasanGuruId], references: [id])
+  presensi        PresensiSiswa[]
+
+  @@unique([kodeSekolah, semesterId, rombelId, hari, jamMulai], name: "jadwal_unik")
+  @@map("jadwal_pelajaran")
+}
+
+model Penilaian {
+  id              Int     @id @default(autoincrement())
+  kodeSekolah     String  @map("kode_sekolah")
+  siswaId         Int     @map("siswa_id")
+  penugasanGuruId Int     @map("penugasan_guru_id")
+  semesterId      Int     @map("semester_id")
+  jenisNilai      String  @map("jenis_nilai") // UH, UTS, UAS, Tugas
+  nilai           Float
+  catatan         String?
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  siswa           Siswa         @relation(fields: [siswaId], references: [id])
+  penugasanGuru   PenugasanGuru @relation(fields: [penugasanGuruId], references: [id])
+  semester        Semester      @relation(fields: [semesterId], references: [id])
+
+  @@map("penilaian")
+}
+
+// ── PRESENSI ──────────────────────────────────────────────────────────
+
+model PresensiSiswa {
+  id              Int      @id @default(autoincrement())
+  kodeSekolah     String   @map("kode_sekolah")
+  siswaId         Int      @map("siswa_id")
+  jadwalId        Int?     @map("jadwal_id")
+  penugasanGuruId Int      @map("penugasan_guru_id")
+  tanggal         DateTime
+  status          String   // hadir, izin, sakit, alpa, terlambat
+  keterangan      String?
+  dicatatOleh     Int      @map("dicatat_oleh")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  siswa           Siswa           @relation(fields: [siswaId], references: [id])
+  jadwal          JadwalPelajaran? @relation(fields: [jadwalId], references: [id])
+  penugasanGuru   PenugasanGuru   @relation(fields: [penugasanGuruId], references: [id])
+
+  @@unique([siswaId, penugasanGuruId, tanggal], name: "presensi_unik")
+  @@map("presensi_siswa")
+}
+
+model PengajuanIzin {
+  id              Int      @id @default(autoincrement())
+  kodeSekolah     String   @map("kode_sekolah")
+  siswaId         Int      @map("siswa_id")
+  jenis           String   // izin, sakit
+  tanggalMulai    DateTime @map("tanggal_mulai")
+  tanggalSelesai  DateTime @map("tanggal_selesai")
+  alasan          String
+  dokumen         String?
+  status          String   @default("menunggu") // menunggu, disetujui, ditolak
+  diprosesOleh    Int?     @map("diproses_oleh")
+  catatanProses   String?  @map("catatan_proses")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  siswa           Siswa    @relation(fields: [siswaId], references: [id])
+
+  @@map("pengajuan_izin")
+}
+
+// ── KEUANGAN ─────────────────────────────────────────────────────────
+
+model JenisTagihan {
+  id              Int      @id @default(autoincrement())
+  kodeSekolah     String   @map("kode_sekolah")
+  nama            String
+  nominalDefault  Float?   @map("nominal_default")
+  berulang        Boolean  @default(false)
+  aktif           Boolean  @default(true)
+  keterangan      String?
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  sekolah         Sekolah  @relation(fields: [kodeSekolah], references: [kodeSekolah])
+  tagihan         Tagihan[]
+
+  @@unique([kodeSekolah, nama])
+  @@map("jenis_tagihan")
+}
+
+model Tagihan {
+  id              Int      @id @default(autoincrement())
+  kodeSekolah     String   @map("kode_sekolah")
+  siswaId         Int      @map("siswa_id")
+  jenisTagihanId  Int      @map("jenis_tagihan_id")
+  tahunAjaranId   Int      @map("tahun_ajaran_id")
+  semesterId      Int?     @map("semester_id")
+  keterangan      String?
+  nominal         Float
+  jatuhTempo      DateTime? @map("jatuh_tempo")
+  status          String   @default("belum_bayar") // belum_bayar, lunas, cicilan
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  siswa           Siswa        @relation(fields: [siswaId], references: [id])
+  jenisTagihan    JenisTagihan @relation(fields: [jenisTagihanId], references: [id])
+  tahunAjaran     TahunAjaran  @relation(fields: [tahunAjaranId], references: [id])
+  semester        Semester?    @relation(fields: [semesterId], references: [id])
+  pembayaran      Pembayaran[]
+
+  @@map("tagihan")
+}
+
+model Pembayaran {
+  id                Int      @id @default(autoincrement())
+  kodeSekolah       String   @map("kode_sekolah")
+  tagihanId         Int      @map("tagihan_id")
+  siswaId           Int      @map("siswa_id")
+  jumlah            Float
+  tanggalBayar      DateTime @map("tanggal_bayar")
+  metode            String?
+  buktiBayar        String?  @map("bukti_bayar")
+  status            String   @default("menunggu") // menunggu, terverifikasi, ditolak
+  diverifikasiOleh  Int?     @map("diverifikasi_oleh")
+  diverifikasiAt    DateTime? @map("diverifikasi_at")
+  catatan           String?
+  alasanTolak       String?  @map("alasan_tolak")
+  deletedAt         DateTime? @map("deleted_at")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  tagihan           Tagihan  @relation(fields: [tagihanId], references: [id])
+  siswa             Siswa    @relation(fields: [siswaId], references: [id])
+
+  @@map("pembayaran")
+}
+
+// ── SISTEM ────────────────────────────────────────────────────────────
+
+model AktivitasLog {
+  id          Int      @id @default(autoincrement())
+  kodeSekolah String?  @map("kode_sekolah")
+  userId      Int?     @map("user_id")
+  aksi        String
+  modul       String?
+  subjekTipe  String?  @map("subjek_tipe")
+  subjekId    Int?     @map("subjek_id")
+  deskripsi   String?
+  dataLama    Json?    @map("data_lama")
+  dataBaru    Json?    @map("data_baru")
+  ipAddress   String?  @map("ip_address")
+  userAgent   String?  @map("user_agent")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  sekolah     Sekolah? @relation(fields: [kodeSekolah], references: [kodeSekolah])
+  user        User?    @relation(fields: [userId], references: [id])
+
+  @@map("aktivitas_log")
+}

@@ -1,0 +1,7 @@
+import Link from 'next/link'
+import {notFound} from 'next/navigation'
+import {prisma} from '@/lib/prisma'
+import {requireRole} from '@/lib/authorization'
+import {HomeroomForm} from '../../_components/HomeroomForm'
+const roles=['admin_sekolah','tata_usaha','kepala_sekolah'] as const
+export default async function EditHomeroomPage({params}:{params:Promise<{id:string}>}){const actor=await requireRole([...roles]);const {id:raw}=await params;const id=Number(raw);if(!Number.isInteger(id)||id<1)notFound();const school=actor.kodeSekolah!;const [item,gurus,rombels,years]=await Promise.all([prisma.waliKelas.findFirst({where:{id,kodeSekolah:school}}),prisma.guru.findMany({where:{kodeSekolah:school,aktif:true,deletedAt:null},orderBy:{nama:'asc'},select:{id:true,nama:true}}),prisma.rombel.findMany({where:{kodeSekolah:school},include:{kelas:true,tahunAjaran:true},orderBy:{nama:'asc'}}),prisma.tahunAjaran.findMany({where:{kodeSekolah:school},orderBy:{tanggalMulai:'desc'},select:{id:true,nama:true}})]);if(!item)notFound();return <section className="space-y-5"><div><Link href="/akademik/wali-kelas" className="text-sm text-blue-700">← Kembali</Link><h1 className="mt-2 text-2xl font-bold text-gray-900">Edit Wali Kelas</h1></div><HomeroomForm id={id} selected={item} gurus={gurus.map(x=>({id:x.id,label:x.nama}))} rombels={rombels.map(x=>({id:x.id,label:`${x.nama} (${x.kelas.nama} · ${x.tahunAjaran.nama})`}))} years={years.map(x=>({id:x.id,label:x.nama}))}/></section>}
